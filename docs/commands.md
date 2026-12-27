@@ -79,6 +79,8 @@ diagnostics do not include raw CLI output or account details.
 $claude setup
 ```
 
+With [macOS Keychain authentication](../README.md#optional-macos-keychain-authentication)
+configured, successful setup reports `capabilities.auth.method: "oauth_token"`.
 See [execution-context troubleshooting](../README.md#authentication-and-execution-context)
 when setup works in your terminal but fails in Codex.
 

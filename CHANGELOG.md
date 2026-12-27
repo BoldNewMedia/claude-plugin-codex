@@ -2,6 +2,11 @@
 
 All notable public changes to Claude Code Advisor for Codex are recorded here.
 
+## Unreleased
+
+- add opt-in macOS Keychain OAuth for Advisor, with settings that survive plugin
+  updates and token access scoped to the Claude Code subprocess
+
 ## 0.1.18 - 2026-09-06
 
 - keep default structured reviews out of interactive Plan Mode, which can cause

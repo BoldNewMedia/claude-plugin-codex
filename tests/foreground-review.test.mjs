@@ -259,8 +259,9 @@ for (const command of ["review", "adversarial-review"]) {
   });
 
   test(`${command} timeout fails without a retry or background fallback`, (t) => {
-    const f = fixture(t, [{ stdout: envelope(sentinels[0]), delayMs: 2000 }]);
-    const run = f.invoke([command, sentinels[2], "--timeout-ms", "300"]);
+    // Let the fake provider start and log its invocation on busy test runners.
+    const f = fixture(t, [{ stdout: envelope(sentinels[0]), delayMs: 4000 }]);
+    const run = f.invoke([command, sentinels[2], "--timeout-ms", "1200"]);
     assert.equal(run.status, 1);
     const published = JSON.parse(run.stdout);
     const jobs = f.readState().jobs;

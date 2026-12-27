@@ -9,6 +9,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { createClaudeProcessResolver } from "./lib/claude-process.mjs";
 import {
   buildClaudeArgs,
   buildReviewPrompt,
@@ -39,6 +40,7 @@ import {
 } from "./lib/runtime.mjs";
 
 const supervisorScript = fileURLToPath(new URL("./claude-supervisor.mjs", import.meta.url));
+const claudeProcesses = createClaudeProcessResolver();
 
 const DEFAULT_TIMEOUT_MS = 120000;
 const SETUP_LOCAL_TIMEOUT_MS = 10000;
@@ -230,9 +232,14 @@ function formatDuration(ms) {
 function runClaude(args, options = {}) {
   const env = { ...process.env, NO_COLOR: "1" };
   delete env.FORCE_COLOR;
-  const result = spawnSync("claude", args, {
-    cwd: options.cwd || process.cwd(),
-    env,
+  const child = claudeProcesses.resolve(env);
+  const providerArgs = claudeProcesses.modelArguments(args);
+  const cwd = claudeProcesses.keychainConfigured() && args[0] === "auth"
+    ? os.homedir()
+    : options.cwd || process.cwd();
+  const result = spawnSync(child.executable, providerArgs, {
+    cwd,
+    env: child.env,
     encoding: options.rawOutput ? null : "utf8",
     input: options.input,
     timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -266,10 +273,10 @@ function isMaxTurnLimitOutput(value) {
   return /\b(?:hit|reached)\s+(?:the\s+)?max[- ]turns?\b/i.test(text) || /\bmax[- ]turn limit\b/i.test(text);
 }
 
-function setupProbe(commandArgs, input, timeoutMs = SETUP_LOCAL_TIMEOUT_MS) {
+function setupProbe(commandArgs, input, timeoutMs = SETUP_LOCAL_TIMEOUT_MS, acceptOutput = () => true) {
   try {
     const result = runClaude(commandArgs, { input, timeoutMs });
-    return result.status === 0 ? "passed" : "failed";
+    return result.status === 0 && acceptOutput(result.stdout) ? "passed" : "failed";
   } catch (error) {
     // Setup diagnostics must not include CLI output or exception text.
     return error?.code === "ETIMEDOUT" ? "timeout" : "error";
@@ -588,7 +595,13 @@ function gitContext(cwd, options = {}) {
 function detectCapabilities() {
   const versionResult = runClaude(["--version"], { timeoutMs: SETUP_LOCAL_TIMEOUT_MS });
   const version = parseClaudeVersion(versionResult.stdout || versionResult.stderr);
-  const authProbe = setupProbe(["auth", "status", "--text"]);
+  const keychainConfigured = claudeProcesses.keychainConfigured();
+  const authProbe = keychainConfigured
+    ? setupProbe(["auth", "status"], undefined, SETUP_LOCAL_TIMEOUT_MS, (stdout) => {
+      const status = JSON.parse(stdout);
+      return status.loggedIn === true && status.authMethod === "oauth_token";
+    })
+    : setupProbe(["auth", "status", "--text"]);
   const authStatus = authProbe === "passed" ? "available" : authProbe === "failed" ? "unavailable" : "check-failed";
   let printProbe;
   if (!version.supported || authStatus !== "available") {
@@ -619,7 +632,8 @@ function detectCapabilities() {
     auth: {
       loggedIn: authStatus === "available",
       status: authStatus,
-      scope: "current-process"
+      scope: "current-process",
+      ...(keychainConfigured && authStatus === "available" ? { method: "oauth_token" } : {})
     },
     print,
     printProbe,

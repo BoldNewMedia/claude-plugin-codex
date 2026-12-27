@@ -237,7 +237,10 @@ test("supervisor uses a persistent checked-in group leader as the live signallin
   const workerSource = fs.readFileSync(groupWorker, "utf8");
   assert.match(supervisorSource, /claude-group-worker\.mjs/);
   assert.doesNotMatch(supervisorSource, /spawn\("claude"/);
-  assert.match(workerSource, /spawn\("claude"/);
+  assert.match(workerSource, /const child = claudeProcesses\.resolve\(/);
+  assert.match(workerSource, /const providerArgs = claudeProcesses\.modelArguments\(config\.claudeArgs\)/);
+  assert.match(workerSource, /spawn\(child\.executable, providerArgs/);
+  assert.match(workerSource, /env: child\.env/);
   assert.match(workerSource, /provider-close/);
   assert.match(workerSource, /terminateOwnGroup/);
 });

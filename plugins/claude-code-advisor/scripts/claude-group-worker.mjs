@@ -4,8 +4,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import process from "node:process";
 
+import { createClaudeProcessResolver } from "./lib/claude-process.mjs";
+
 const CONFIG_LIMIT_BYTES = 2 * 1024 * 1024;
 const TERMINATION_GRACE_MS = 500;
+const claudeProcesses = createClaudeProcessResolver();
 let terminating = false;
 
 if (
@@ -77,9 +80,11 @@ process.on("message", (message) => {
 
 async function main() {
   const config = await readConfig();
-  const provider = spawn("claude", config.claudeArgs, {
+  const child = claudeProcesses.resolve({ ...process.env, NO_COLOR: "1" });
+  const providerArgs = claudeProcesses.modelArguments(config.claudeArgs);
+  const provider = spawn(child.executable, providerArgs, {
     cwd: config.cwd,
-    env: { ...process.env, NO_COLOR: "1" },
+    env: child.env,
     detached: false,
     shell: false,
     stdio: ["pipe", "pipe", "pipe"]

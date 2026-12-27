@@ -483,6 +483,51 @@ small routing test.
 
 ## Troubleshooting
 
+### Optional macOS Keychain authentication
+
+The default is to use the authentication available to Claude Code in Codex.
+If your Claude subscription supports
+[one-year OAuth tokens](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token),
+you can keep one in your macOS login Keychain for Advisor.
+
+1. Run `claude setup-token` locally. In Keychain Access, create a password item
+   in the login Keychain and save the complete token as its password. If the
+   token wraps across lines in Terminal, join the parts as one continuous value.
+2. Create `~/.codex/claude-plugin-codex/keychain-auth.json` with the item's
+   service and account names. These are the Keychain item name and account,
+   respectively.
+
+   ```json
+   {
+     "service": "Claude Code Advisor OAuth",
+     "account": "your-mac-account"
+   }
+   ```
+
+   The optional `executable` field takes an absolute path to your official
+   Claude Code executable. It defaults to `~/.local/bin/claude`. Keep the token
+   itself in Keychain. The configuration stays in this location across plugin
+   updates and when you set `CLAUDE_COMPANION_STATE_ROOT`.
+3. Run `$claude setup --json` in Codex. Check for `ready: true` and
+   `capabilities.auth.method: "oauth_token"`, then use `$claude review` as
+   usual. If macOS asks to let `/usr/bin/security` read the specific item you
+   created, you can grant it ongoing access to that item, then rerun setup.
+
+Use a current stable Claude Code version with Keychain authentication.
+Token-backed model calls load your default model from trusted user settings
+with `--setting-sources user`. They disable hooks and enable subprocess
+credential scrubbing through `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`.
+
+Keep the default Claude configuration directory and Anthropic API endpoint.
+Advisor checks the environment and user settings before opening Keychain and
+stops if they select a conflicting endpoint, provider or credential. An explicit
+`ANTHROPIC_BASE_URL` can point to `https://api.anthropic.com`.
+
+A bad configuration or an unreadable Keychain item stops the configured
+launch. Use setup to diagnose it. Move the configuration file out of this
+location to return to the default Claude Code authentication, or set
+`CLAUDE_COMPANION_DISABLE_KEYCHAIN=1` for an individual run.
+
 ### Authentication and execution context
 
 `$claude setup` checks authentication available to its current process.

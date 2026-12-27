@@ -39,9 +39,14 @@ Bold New Media is not a recipient of this content through the plugin.
 
 ## Credentials
 
-The plugin does not request, copy or store your Claude Code password, token or
-session credentials. Authentication remains controlled by the installed Claude
-Code CLI.
+By default, authentication is handled by the installed Claude Code CLI. If you
+enable macOS Keychain authentication, the plugin reads the OAuth token from the
+login Keychain item you choose and passes it to the Claude Code subprocess
+through its environment. The configuration contains the item's service name and
+account, with an optional path to the Claude Code executable. The token stays in
+Keychain at rest and is excluded from job state, command arguments and setup
+diagnostics. Token-backed model calls exclude project settings, disable hooks
+and enable Claude Code's subprocess credential scrubbing.
 
 ## Local storage and retention
 
