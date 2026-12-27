@@ -1,0 +1,63 @@
+name: Advance stable on production release
+
+on:
+  release:
+    # Include prereleases promoted to production. Duplicate delivery is harmless.
+    types: [published, released]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: advance-stable
+  cancel-in-progress: false
+
+jobs:
+  advance:
+    if: >-
+      github.repository == 'BoldNewMedia/claude-plugin-codex' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.release.draft == false &&
+      github.event.release.prerelease == false &&
+      github.event.release.published_at != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fast-forward stable to the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+
+          # Recheck the live release and tag in case this run was queued or retried.
+          release=$(gh api "$repo/releases/$RELEASE_ID")
+          jq -e --arg tag "$GITHUB_REF_NAME" '
+            .draft == false and .prerelease == false and
+            .published_at != null and .tag_name == $tag
+          ' <<< "$release" > /dev/null
+          tag=$(jq -rn --arg name "$GITHUB_REF_NAME" '$name | @uri')
+          commit=$(gh api "$repo/commits/refs/tags/$tag" --jq '.sha')
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::Release tag no longer points to the published commit."
+            exit 1
+          fi
+
+          status=$(gh api "$repo/compare/stable...$GITHUB_SHA" --jq '.status')
+          case "$status" in
+            ahead)
+              updated=$(gh api --method PATCH "$repo/git/refs/heads/stable" \
+                -f sha="$GITHUB_SHA" -F force=false --jq '.object.sha')
+              [[ "$updated" == "$GITHUB_SHA" ]]
+              echo "Advanced stable to $updated."
+              ;;
+            identical|behind)
+              echo "Stable already contains this release."
+              ;;
+            *)
+              echo "::error::Cannot fast-forward stable ($status)."
+              exit 1
+              ;;
+          esac
